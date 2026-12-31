@@ -58,7 +58,8 @@ users, err := jetRepo.FindWithJetQuery(ctx, stmt)
 ```
 
 Rows are mapped to entities by their `db` tags. Types without `db` tags, such as
-the models Jet generates, use Jet's own mapping. Finding a single row that does
+the models Jet generates, and types that nest other structs use Jet's own mapping
+by type and field name. A `db` tag that such a mapping would ignore is an error. Finding a single row that does
 not exist returns `core.ErrNotFound`.
 
 ### Transactions
