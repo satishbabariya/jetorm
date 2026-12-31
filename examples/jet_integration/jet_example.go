@@ -1,13 +1,9 @@
 package main
 
 import (
-	"context"
 	"fmt"
-	"log"
 
 	"github.com/go-jet/jet/v2/postgres"
-	"github.com/go-jet/jet/v2/qrm"
-	"github.com/satishbabariya/jetorm/core"
 	"github.com/satishbabariya/jetorm/jet"
 )
 
@@ -15,11 +11,11 @@ import (
 
 // User entity
 type User struct {
-	ID        int64  `db:"id" jet:"primary_key"`
-	Email     string `db:"email"`
-	Username  string `db:"username"`
-	Age       int    `db:"age"`
-	Status    string `db:"status"`
+	ID       int64  `db:"id" jet:"primary_key"`
+	Email    string `db:"email"`
+	Username string `db:"username"`
+	Age      int    `db:"age"`
+	Status   string `db:"status"`
 }
 
 // ExampleUserTable represents the users table in Jet SQL
@@ -33,6 +29,22 @@ type ExampleUserTable struct {
 	Status   postgres.ColumnString
 }
 
+func newExampleUserTable() *ExampleUserTable {
+	id := postgres.IntegerColumn("id")
+	email := postgres.StringColumn("email")
+	username := postgres.StringColumn("username")
+	age := postgres.IntegerColumn("age")
+	status := postgres.StringColumn("status")
+	return &ExampleUserTable{
+		Table:    postgres.NewTable("public", "users", "", id, email, username, age, status),
+		ID:       id,
+		Email:    email,
+		Username: username,
+		Age:      age,
+		Status:   status,
+	}
+}
+
 func exampleJetIntegration() {
 	fmt.Println("Jet SQL Integration Example")
 	fmt.Println("===========================")
@@ -41,16 +53,8 @@ func exampleJetIntegration() {
 	// db := core.Connect(config)
 	// userRepo := core.NewBaseRepository[User, int64](db)
 
-	// Create Jet table (in production, this would be generated)
-	// userTable := &ExampleUserTable{
-	// 	Table: postgres.Table{Name: "users"},
-	// 	ID:    postgres.NewIntegerColumn("id"),
-	// 	Email: postgres.NewStringColumn("email"),
-	// 	// ... other columns
-	// }
-
 	// Create Jet repository adapter
-	// jetRepo := jet.NewRepositoryAdapter(userRepo, db, userTable)
+	// jetRepo := jet.NewRepositoryAdapter(userRepo, sqlDB, newExampleUserTable())
 
 	// Example 1: Basic SELECT with Jet SQL
 	exampleBasicSelect()
@@ -102,19 +106,15 @@ func exampleJetHelpers() {
 	fmt.Println("\n3. Using Jet Helpers")
 	fmt.Println("---------------------")
 
-	// In real usage:
-	// qb := jet.NewQueryBuilder(userTable)
-	// stmt := qb.SelectAll().
-	// 	WHERE(jet.And(
-	// 		jet.Equal(userTable.Status, "active"),
-	// 		jet.GreaterThan(userTable.Age, 18),
-	// 	))
+	userTable := newExampleUserTable()
+	stmt := jet.NewQueryBuilder(userTable).
+		Select(userTable.ID, userTable.Email).
+		WHERE(jet.And(
+			jet.Equal(userTable.Status, "active"),
+			jet.GreaterThan(userTable.Age, 18),
+		))
 
-	fmt.Println("Using helper functions for query building")
-	fmt.Println("- jet.Equal()")
-	fmt.Println("- jet.GreaterThan()")
-	fmt.Println("- jet.And()")
-	fmt.Println("- jet.Or()")
+	fmt.Println(stmt.DebugSql())
 }
 
 func exampleCombinedUsage() {
@@ -162,4 +162,3 @@ func main() {
 	exampleJetIntegration()
 	exampleAdvancedJetFeatures()
 }
-

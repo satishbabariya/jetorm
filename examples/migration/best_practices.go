@@ -1,11 +1,6 @@
 package main
 
-import (
-	"context"
-	"fmt"
-
-	"github.com/satishbabariya/jetorm/migration"
-)
+import "fmt"
 
 // Migration best practices example
 

@@ -18,8 +18,17 @@ This example demonstrates a complete workflow using all JetORM features.
 ## Usage
 
 ```bash
-# Set up database
+# Set up database (the example connects as postgres on localhost:5432)
 createdb jetorm_test
+psql jetorm_test -c "CREATE TABLE users (
+    id BIGSERIAL PRIMARY KEY,
+    email TEXT UNIQUE NOT NULL,
+    username TEXT UNIQUE NOT NULL,
+    age INTEGER,
+    status TEXT DEFAULT 'active',
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);"
 
 # Run example
 go run examples/complete/complete_example.go

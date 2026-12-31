@@ -832,6 +832,11 @@ func (r *BaseRepository[T, ID]) buildInsertQuery(entity *T) ([]string, []interfa
 	for i := 0; i < v.NumField(); i++ {
 		fieldMeta := r.entity.Fields[i]
 		
+		// Skip fields that are not columns (db:"-")
+		if fieldMeta.Ignored {
+			continue
+		}
+		
 		// Skip auto-increment primary keys
 		if fieldMeta.AutoIncrement && fieldMeta.PrimaryKey {
 			continue
@@ -861,6 +866,11 @@ func (r *BaseRepository[T, ID]) buildUpdateQuery(entity *T) ([]string, []interfa
 	for i := 0; i < v.NumField(); i++ {
 		fieldMeta := r.entity.Fields[i]
 		
+		// Skip fields that are not columns (db:"-")
+		if fieldMeta.Ignored {
+			continue
+		}
+		
 		// Skip primary key
 		if fieldMeta.PrimaryKey {
 			continue
@@ -883,9 +893,12 @@ func (r *BaseRepository[T, ID]) scanRow(row pgx.Row, dest *T) error {
 	v := reflect.ValueOf(dest).Elem()
 	
 	// Create slice of pointers to struct fields
-	fields := make([]interface{}, len(r.entity.Fields))
+	fields := make([]interface{}, 0, len(r.entity.Fields))
 	for i := range r.entity.Fields {
-		fields[i] = v.Field(i).Addr().Interface()
+		if r.entity.Fields[i].Ignored {
+			continue
+		}
+		fields = append(fields, v.Field(i).Addr().Interface())
 	}
 	
 	return row.Scan(fields...)

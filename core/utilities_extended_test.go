@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -69,9 +70,9 @@ func TestParallelWithLimit(t *testing.T) {
 }
 
 func TestDebounce(t *testing.T) {
-	count := 0
+	var count atomic.Int32 // the timer calls fn on another goroutine
 	fn := func() {
-		count++
+		count.Add(1)
 	}
 
 	debounced := Debounce(100*time.Millisecond, fn)
@@ -83,8 +84,8 @@ func TestDebounce(t *testing.T) {
 
 	time.Sleep(150 * time.Millisecond)
 
-	if count != 1 {
-		t.Errorf("Expected 1 call, got %d", count)
+	if count.Load() != 1 {
+		t.Errorf("Expected 1 call, got %d", count.Load())
 	}
 }
 

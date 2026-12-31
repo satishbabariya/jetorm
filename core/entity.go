@@ -57,7 +57,7 @@ func EntityMetadata(entity interface{}) (*Entity, error) {
 
 	meta := &Entity{
 		Type:      t,
-		TableName: toSnakeCase(t.Name()),
+		TableName: tableName(t),
 		Fields:    make([]Field, 0),
 	}
 
@@ -72,6 +72,15 @@ func EntityMetadata(entity interface{}) (*Entity, error) {
 	}
 
 	return meta, nil
+}
+
+// tableName returns the result of the entity's TableName method, or the
+// snake_case type name if it has none.
+func tableName(t reflect.Type) string {
+	if named, ok := reflect.New(t).Interface().(interface{ TableName() string }); ok {
+		return named.TableName()
+	}
+	return toSnakeCase(t.Name())
 }
 
 // parseFieldTags parses struct tags for a field

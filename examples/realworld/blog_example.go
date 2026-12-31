@@ -167,7 +167,3 @@ func exampleBlog() {
 	// fmt.Printf("Published posts: %d\n", len(posts.Content))
 }
 
-func main() {
-	exampleBlog()
-}
-

@@ -3,11 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/satishbabariya/jetorm/core"
-	"github.com/satishbabariya/jetorm/hooks"
 )
 
 // Real-world e-commerce example
@@ -53,6 +51,7 @@ type OrderItem struct {
 
 // ECommerceService provides e-commerce operations
 type ECommerceService struct {
+	db          *core.Database
 	productRepo core.Repository[Product, int64]
 	categoryRepo core.Repository[Category, int64]
 	orderRepo    core.Repository[Order, int64]
@@ -61,12 +60,14 @@ type ECommerceService struct {
 
 // NewECommerceService creates a new e-commerce service
 func NewECommerceService(
+	db *core.Database,
 	productRepo core.Repository[Product, int64],
 	categoryRepo core.Repository[Category, int64],
 	orderRepo core.Repository[Order, int64],
 	orderItemRepo core.Repository[OrderItem, int64],
 ) *ECommerceService {
 	return &ECommerceService{
+		db:           db,
 		productRepo:  productRepo,
 		categoryRepo: categoryRepo,
 		orderRepo:    orderRepo,
@@ -111,7 +112,7 @@ func (s *ECommerceService) CreateOrder(ctx context.Context, userID int64, items 
 
 	// Use transaction
 	var savedOrder *Order
-	err := s.orderRepo.(*core.BaseRepository[Order, int64]).db.Transaction(ctx, func(tx *core.Tx) error {
+	err := s.db.Transaction(ctx, func(tx *core.Tx) error {
 		// Save order
 		var err error
 		savedOrder, err = s.orderRepo.WithTx(tx).Save(ctx, order)
@@ -181,7 +182,7 @@ func exampleECommerce() {
 	// orderRepo := core.NewBaseRepository[Order, int64](db)
 	// orderItemRepo := core.NewBaseRepository[OrderItem, int64](db)
 
-	// service := NewECommerceService(productRepo, categoryRepo, orderRepo, orderItemRepo)
+	// service := NewECommerceService(db, productRepo, categoryRepo, orderRepo, orderItemRepo)
 
 	// ctx := context.Background()
 
@@ -205,9 +206,5 @@ func exampleECommerce() {
 	// 	log.Fatal(err)
 	// }
 	// fmt.Printf("Low stock products: %d\n", len(lowStock))
-}
-
-func main() {
-	exampleECommerce()
 }
 

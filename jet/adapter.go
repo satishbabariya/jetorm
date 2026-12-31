@@ -55,43 +55,18 @@ func NewRepositoryAdapter[T any, ID comparable](
 
 // FindWithJet finds entities using Jet SQL query
 func (ra *RepositoryAdapter[T, ID]) FindWithJet(ctx context.Context, stmt postgres.SelectStatement) ([]*T, error) {
-	var entities []*T
-	err := stmt.QueryContext(ctx, ra.db, &entities)
-	if err != nil {
-		return nil, fmt.Errorf("jet query failed: %w", err)
-	}
-
-	// Convert to pointers
-	result := make([]*T, len(entities))
-	for i := range entities {
-		result[i] = &entities[i]
-	}
-	return result, nil
+	return queryAll[T](ctx, ra.db, stmt)
 }
 
-// FindOneWithJet finds one entity using Jet SQL query
+// FindOneWithJet finds one entity using Jet SQL query. It returns
+// core.ErrNotFound if the query has no rows.
 func (ra *RepositoryAdapter[T, ID]) FindOneWithJet(ctx context.Context, stmt postgres.SelectStatement) (*T, error) {
-	var entity T
-	err := stmt.QueryContext(ctx, ra.db, &entity)
-	if err != nil {
-		return nil, fmt.Errorf("jet query failed: %w", err)
-	}
-	return &entity, nil
+	return queryOne[T](ctx, ra.db, stmt)
 }
 
 // CountWithJet counts entities using Jet SQL query
 func (ra *RepositoryAdapter[T, ID]) CountWithJet(ctx context.Context, table postgres.Table, where postgres.BoolExpression) (int64, error) {
-	// Create count query
-	countStmt := postgres.SELECT(postgres.COUNT(postgres.Int(1))).
-		FROM(table)
-
-	if where != nil {
-		countStmt = countStmt.WHERE(where)
-	}
-
-	var count int64
-	err := countStmt.QueryContext(ctx, ra.db, &count)
-	return count, err
+	return count(ctx, ra.db, table, where)
 }
 
 // ExecuteWithJet executes a Jet SQL statement
@@ -114,39 +89,25 @@ func NewQueryBuilderAdapter(table postgres.Table) *QueryBuilderAdapter {
 }
 
 // BuildSelect builds a SELECT statement
-// columns should be projections (columns or expressions from generated tables)
-// For generated tables, use table.AllColumns or specific columns
+// columns should be projections (columns or expressions from generated tables).
+// With no columns it selects all of them.
 func (qba *QueryBuilderAdapter) BuildSelect(columns ...postgres.Projection) postgres.SelectStatement {
-	if len(columns) == 0 {
-		// Note: For generated tables, use table.AllColumns field
-		// This is a placeholder - actual usage requires generated table types
-		return nil
-	}
-	if len(columns) == 1 {
-		return postgres.SELECT(columns[0]).FROM(qba.table)
-	}
-	return postgres.SELECT(columns[0], columns[1:]...).FROM(qba.table)
+	return selectFrom(qba.table, columns)
 }
 
-// BuildInsert builds an INSERT statement
-// Note: Use Jet SQL INSERT directly with generated tables
-func (qba *QueryBuilderAdapter) BuildInsert() interface{} {
-	// Placeholder - use Jet SQL INSERT directly
-	return nil
+// BuildInsert builds an INSERT statement for the given columns
+func (qba *QueryBuilderAdapter) BuildInsert(columns ...postgres.Column) postgres.InsertStatement {
+	return qba.table.INSERT(postgres.ColumnList(columns))
 }
 
-// BuildUpdate builds an UPDATE statement
-// Note: Use Jet SQL UPDATE directly with generated tables
-func (qba *QueryBuilderAdapter) BuildUpdate() interface{} {
-	// Placeholder - use Jet SQL UPDATE directly
-	return nil
+// BuildUpdate builds an UPDATE statement for the given columns
+func (qba *QueryBuilderAdapter) BuildUpdate(columns ...postgres.Column) postgres.UpdateStatement {
+	return qba.table.UPDATE(postgres.ColumnList(columns))
 }
 
 // BuildDelete builds a DELETE statement
-// Note: Use Jet SQL DELETE directly with generated tables
-func (qba *QueryBuilderAdapter) BuildDelete() interface{} {
-	// Placeholder - use Jet SQL DELETE directly
-	return nil
+func (qba *QueryBuilderAdapter) BuildDelete() postgres.DeleteStatement {
+	return qba.table.DELETE()
 }
 
 // ConditionBuilder builds WHERE conditions
@@ -217,16 +178,7 @@ func (qc *QueryComposer) ComposeSelect(
 	limit *int64,
 	offset *int64,
 ) postgres.SelectStatement {
-	if len(columns) == 0 {
-		return nil
-	}
-	
-	var stmt postgres.SelectStatement
-	if len(columns) == 1 {
-		stmt = postgres.SELECT(columns[0]).FROM(qc.table)
-	} else {
-		stmt = postgres.SELECT(columns[0], columns[1:]...).FROM(qc.table)
-	}
+	stmt := selectFrom(qc.table, columns)
 
 	if where != nil {
 		stmt = stmt.WHERE(where)
@@ -256,15 +208,9 @@ func (qc *QueryComposer) ComposeJoin(
 	where postgres.BoolExpression,
 ) postgres.SelectStatement {
 	if len(columns) == 0 {
-		return nil
+		columns = append(allColumns(qc.table), allColumns(joinTable)...)
 	}
-
-	var stmt postgres.SelectStatement
-	if len(columns) == 1 {
-		stmt = postgres.SELECT(columns[0])
-	} else {
-		stmt = postgres.SELECT(columns[0], columns[1:]...)
-	}
+	stmt := postgres.SELECT(columns[0], columns[1:]...)
 
 	var joinedTable postgres.ReadableTable
 	switch joinType {
@@ -288,4 +234,3 @@ func (qc *QueryComposer) ComposeJoin(
 
 	return stmt
 }
-

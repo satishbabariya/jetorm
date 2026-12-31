@@ -3,6 +3,7 @@ package jet
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/go-jet/jet/v2/postgres"
 	"github.com/go-jet/jet/v2/qrm"
@@ -20,6 +21,17 @@ type ExampleUserTable struct {
 	Age       postgres.ColumnInteger
 	Status    postgres.ColumnString
 	CreatedAt postgres.ColumnTimestamp
+}
+
+// ExampleUser is the entity the example queries return. Its db tags name the
+// columns of ExampleUserTable.
+type ExampleUser struct {
+	ID        int64     `db:"id"`
+	Email     string    `db:"email"`
+	Username  string    `db:"username"`
+	Age       int       `db:"age"`
+	Status    string    `db:"status"`
+	CreatedAt time.Time `db:"created_at"`
 }
 
 // ExampleJetUsage demonstrates Jet SQL usage
@@ -40,16 +52,7 @@ func ExampleJetUsage(ctx context.Context, db qrm.DB, userTable *ExampleUserTable
 		ORDER_BY(userTable.CreatedAt.DESC()).
 		LIMIT(10)
 
-	var users []struct {
-		ID        int64
-		Email     string
-		Username  string
-		Age       int
-		Status    string
-		CreatedAt string
-	}
-
-	err := stmt.QueryContext(ctx, db, &users)
+	users, err := NewJetRepository[ExampleUser, int64](nil, db).FindWithJetQuery(ctx, stmt)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return
@@ -87,8 +90,8 @@ func ExampleJetUsage(ctx context.Context, db qrm.DB, userTable *ExampleUserTable
 
 	// Aggregation query
 	aggStmt := postgres.SELECT(
-		userTable.Status,
-		postgres.COUNT(postgres.Int(1)).AS("count"),
+		userTable.Status.AS("status"),
+		postgres.COUNT(postgres.STAR).AS("count"),
 		postgres.AVG(userTable.Age).AS("avg_age"),
 	).FROM(userTable).
 		GROUP_BY(userTable.Status)
@@ -124,15 +127,7 @@ func ExampleJetWithHelpers(ctx context.Context, db qrm.DB, userTable *ExampleUse
 		ORDER_BY(OrderBy(userTable.CreatedAt, false)).
 		LIMIT(Limit(10))
 
-	var users []struct {
-		ID       int64
-		Email    string
-		Username string
-		Age      int
-		Status   string
-	}
-
-	err := stmt.QueryContext(ctx, db, &users)
+	users, err := NewJetRepository[ExampleUser, int64](nil, db).FindWithJetQuery(ctx, stmt)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return
@@ -157,13 +152,7 @@ func ExampleJetSubquery(ctx context.Context, db qrm.DB, userTable *ExampleUserTa
 		FROM(userTable).
 		WHERE(userTable.ID.IN(subquery))
 
-	var users []struct {
-		ID       int64
-		Email    string
-		Username string
-	}
-
-	err := stmt.QueryContext(ctx, db, &users)
+	users, err := NewJetRepository[ExampleUser, int64](nil, db).FindWithJetQuery(ctx, stmt)
 	if err != nil {
 		fmt.Printf("Subquery error: %v\n", err)
 		return
@@ -174,8 +163,8 @@ func ExampleJetSubquery(ctx context.Context, db qrm.DB, userTable *ExampleUserTa
 
 // ExampleJetCTE demonstrates Common Table Expressions
 func ExampleJetCTE(ctx context.Context, db qrm.DB, userTable *ExampleUserTable) {
-	// CTE example
-	activeUsersCTE := postgres.SELECT(
+	// Derived table example. Use postgres.CTE and postgres.WITH for a WITH clause.
+	activeUsers := postgres.SELECT(
 		userTable.ID,
 		userTable.Email,
 		userTable.Username,
@@ -186,19 +175,12 @@ func ExampleJetCTE(ctx context.Context, db qrm.DB, userTable *ExampleUserTable) 
 		AsTable("active_users")
 
 	// Use CTE in main query
-	// Note: CTE columns need to be accessed properly
-	stmt := postgres.SELECT(activeUsersCTE).
-		FROM(activeUsersCTE).
-		WHERE(activeUsersCTE.Age.GT(postgres.Int(25)))
+	// Note: read the subquery's columns with AllColumns or From
+	stmt := postgres.SELECT(activeUsers.AllColumns()).
+		FROM(activeUsers).
+		WHERE(userTable.Age.From(activeUsers).GT(postgres.Int(25)))
 
-	var users []struct {
-		ID       int64
-		Email    string
-		Username string
-		Age      int
-	}
-
-	err := stmt.QueryContext(ctx, db, &users)
+	users, err := NewJetRepository[ExampleUser, int64](nil, db).FindWithJetQuery(ctx, stmt)
 	if err != nil {
 		fmt.Printf("CTE error: %v\n", err)
 		return
@@ -206,4 +188,3 @@ func ExampleJetCTE(ctx context.Context, db qrm.DB, userTable *ExampleUserTable) 
 
 	fmt.Printf("Found %d users from CTE\n", len(users))
 }
-

@@ -46,6 +46,7 @@ import (
 )
 
 // Create Jet repository
+// db is a *sql.DB or *sql.Tx; repo is your core.Repository[User, int64]
 jetRepo := jet.NewJetRepository(repo, db)
 
 // Use Jet SQL queries with generated tables
@@ -54,6 +55,18 @@ stmt := postgres.SELECT(table.Users.AllColumns).
     WHERE(table.Users.Status.EQ(postgres.String("active")))
 
 users, err := jetRepo.FindWithJetQuery(ctx, stmt)
+```
+
+Rows are mapped to entities by their `db` tags. Types without `db` tags, such as
+the models Jet generates, use Jet's own mapping. Finding a single row that does
+not exist returns `core.ErrNotFound`.
+
+### Transactions
+
+```go
+err := jet.NewJetQueryExecutor(db).Transaction(ctx, func(tx *jet.JetQueryExecutor) error {
+    return tx.Execute(ctx, stmt) // rolled back if this returns an error
+})
 ```
 
 ### Query Builder
@@ -120,6 +133,11 @@ See `example.go` for comprehensive examples of Jet SQL integration.
 - Use Jet SQL for complex queries
 - Combine with JetORM repositories for simple operations
 - Leverage type safety throughout your application
+
+## Not implemented
+
+`SpecificationToJet` and `SpecificationAdapter.ToJet` return an error, and
+`JetToSpecification` returns nil.
 
 ## Note
 
