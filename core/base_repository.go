@@ -881,6 +881,12 @@ func (r *BaseRepository[T, ID]) buildUpdateQuery(entity *T) ([]string, []interfa
 			continue
 		}
 		
+		// Auto-now fields take the database time, as they do on insert
+		if fieldMeta.AutoNow {
+			fields = append(fields, fmt.Sprintf("%s = NOW()", fieldMeta.DBName))
+			continue
+		}
+		
 		fields = append(fields, fmt.Sprintf("%s = $%d", fieldMeta.DBName, idx))
 		values = append(values, v.Field(i).Interface())
 		idx++

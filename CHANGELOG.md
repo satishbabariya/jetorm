@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `jet` package and all examples compile again
 - `jet` queries map rows to entities by `db` tag, count queries work, and `JetQueryExecutor.Transaction` runs in a real transaction
 - Entities with `db:"-"` fields can be saved and read
+- `auto_now` fields are set to the current time on update
 - `core.NewBaseRepository` uses an entity's `TableName` method if it has one
 
 ### Changed

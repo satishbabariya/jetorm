@@ -319,3 +319,58 @@ func TestPostgresJSONSelect(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "bob@example.com", one.Email)
 }
+
+func TestPostgresNestedResultRejectsUnusedTags(t *testing.T) {
+	type Profiles struct {
+		ID int64
+	}
+	type Users struct {
+		AccountID int64 `db:"id"`
+		Profiles  []Profiles
+	}
+	type aliasedUsers struct {
+		AccountID int64 `db:"id" alias:"users.id"`
+		Profiles  []Profiles
+	}
+	type person struct { // not named after the table
+		ID       int64 `db:"id"`
+		Profiles []Profiles
+	}
+	ctx := context.Background()
+	db := openTestDB(t)
+	users := newUsersTable()
+	stmt := postgres.SELECT(users.ID).FROM(users).WHERE(Equal(users.ID, 2))
+
+	_, err := NewJetRepository[Users, int64](nil, db).FindWithJetQuery(ctx, stmt)
+	assert.ErrorContains(t, err, `db tag "id" on jet.Users.AccountID is not used`)
+
+	got, err := NewJetRepository[aliasedUsers, int64](nil, db).FindWithJetQuery(ctx, stmt)
+	require.NoError(t, err)
+	assert.Equal(t, []*aliasedUsers{{AccountID: 2}}, got)
+
+	_, err = NewJetRepository[person, int64](nil, db).FindWithJetQuery(ctx, stmt)
+	assert.ErrorContains(t, err, "no selected column matches")
+}
+
+func TestPostgresJSONSelectUsesDBTags(t *testing.T) {
+	type user struct {
+		AccountID int64  `db:"id"`
+		JSON      string `db:"json"`
+	}
+	ctx := context.Background()
+	db := openTestDB(t)
+	users := newUsersTable()
+	repo := NewJetRepository[user, int64](nil, db)
+	want := []*user{{AccountID: 1, JSON: "ann@example.com"}}
+
+	got, err := repo.FindWithJetQuery(ctx, postgres.SELECT_JSON_ARR(users.ID, users.Email.AS("json")).
+		FROM(users).WHERE(Equal(users.ID, 1)))
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+
+	// An ordinary query for a single column named json is not a JSON select.
+	got, err = repo.FindWithJetQuery(ctx, postgres.SELECT(users.Email.AS("json")).
+		FROM(users).WHERE(Equal(users.ID, 1)))
+	require.NoError(t, err)
+	assert.Equal(t, []*user{{JSON: "ann@example.com"}}, got)
+}
