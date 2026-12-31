@@ -77,3 +77,28 @@ func TestCodeGenerator_GenerateMethod(t *testing.T) {
 	})
 }
 
+
+type customTableAccount struct {
+	ID    int64  `db:"id" jet:"primary_key"`
+	Email string `db:"email"`
+}
+
+func (*customTableAccount) TableName() string { return "accounts" }
+
+func TestCodeGeneratorUsesTableNameMethod(t *testing.T) {
+	gen, err := NewCodeGenerator(reflect.TypeOf(customTableAccount{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	method, err := gen.analyzer.AnalyzeMethod("FindByEmail")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := gen.GenerateMethod(method, "customTableAccount", "int64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(code, "FROM accounts WHERE") {
+		t.Errorf("generated code does not use the accounts table:\n%s", code)
+	}
+}

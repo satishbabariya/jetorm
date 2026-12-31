@@ -7,62 +7,82 @@ import (
 // Helper functions for Jet SQL integration
 // These functions provide convenient wrappers around Jet SQL expressions
 
+// operand turns a value into a query parameter. The parameter has no explicit
+// type, so PostgreSQL infers it from the column it is compared with. Jet
+// expressions, such as another column, are used as they are.
+func operand(value interface{}) postgres.Expression {
+	if expr, ok := value.(postgres.Expression); ok {
+		return expr
+	}
+	return postgres.Raw("#value", postgres.RawArgs{"#value": value})
+}
+
+func operands(values []interface{}) []postgres.Expression {
+	exprs := make([]postgres.Expression, len(values))
+	for i, v := range values {
+		exprs[i] = operand(v)
+	}
+	return exprs
+}
+
+func compare(column postgres.Column, operator string, value interface{}) postgres.BoolExpression {
+	return postgres.BoolExp(postgres.CustomExpression(column, postgres.Token(operator), operand(value)))
+}
+
 // Equal creates an equality condition
 func Equal(column postgres.Column, value interface{}) postgres.BoolExpression {
-	return column.EQ(postgres.RawValue(value))
+	return compare(column, "=", value)
 }
 
 // NotEqual creates a not-equal condition
 func NotEqual(column postgres.Column, value interface{}) postgres.BoolExpression {
-	return column.NOT_EQ(postgres.RawValue(value))
+	return compare(column, "!=", value)
 }
 
 // GreaterThan creates a greater-than condition
 func GreaterThan(column postgres.Column, value interface{}) postgres.BoolExpression {
-	return column.GT(postgres.RawValue(value))
+	return compare(column, ">", value)
 }
 
 // GreaterThanOrEqual creates a greater-than-or-equal condition
 func GreaterThanOrEqual(column postgres.Column, value interface{}) postgres.BoolExpression {
-	return column.GT_EQ(postgres.RawValue(value))
+	return compare(column, ">=", value)
 }
 
 // LessThan creates a less-than condition
 func LessThan(column postgres.Column, value interface{}) postgres.BoolExpression {
-	return column.LT(postgres.RawValue(value))
+	return compare(column, "<", value)
 }
 
 // LessThanOrEqual creates a less-than-or-equal condition
 func LessThanOrEqual(column postgres.Column, value interface{}) postgres.BoolExpression {
-	return column.LT_EQ(postgres.RawValue(value))
+	return compare(column, "<=", value)
 }
 
 // Like creates a LIKE condition
 func Like(column postgres.Column, pattern string) postgres.BoolExpression {
-	return column.LIKE(postgres.String(pattern))
+	return compare(column, "LIKE", pattern)
 }
 
 // ILike creates an ILIKE condition (case-insensitive)
 func ILike(column postgres.Column, pattern string) postgres.BoolExpression {
-	return column.ILIKE(postgres.String(pattern))
+	return compare(column, "ILIKE", pattern)
 }
 
-// In creates an IN condition
+// In creates an IN condition. It matches nothing when there are no values.
 func In(column postgres.Column, values ...interface{}) postgres.BoolExpression {
-	jetValues := make([]postgres.Expression, len(values))
-	for i, v := range values {
-		jetValues[i] = postgres.RawValue(v)
+	if len(values) == 0 {
+		return postgres.Bool(false)
 	}
-	return column.IN(jetValues...)
+	return column.IN(operands(values)...)
 }
 
-// NotIn creates a NOT IN condition
+// NotIn creates a NOT IN condition. It matches everything when there are no values.
 func NotIn(column postgres.Column, values ...interface{}) postgres.BoolExpression {
-	jetValues := make([]postgres.Expression, len(values))
-	for i, v := range values {
-		jetValues[i] = postgres.RawValue(v)
+	if len(values) == 0 {
+		return postgres.Bool(true)
 	}
-	return column.NOT_IN(jetValues...)
+	return column.NOT_IN(operands(values)...)
 }
 
 // IsNull creates an IS NULL condition
@@ -77,7 +97,9 @@ func IsNotNull(column postgres.Column) postgres.BoolExpression {
 
 // Between creates a BETWEEN condition
 func Between(column postgres.Column, min, max interface{}) postgres.BoolExpression {
-	return column.BETWEEN(postgres.RawValue(min), postgres.RawValue(max))
+	return postgres.BoolExp(postgres.CustomExpression(
+		column, postgres.Token("BETWEEN"), operand(min), postgres.Token("AND"), operand(max),
+	))
 }
 
 // And combines multiple conditions with AND
@@ -136,22 +158,22 @@ func Offset(count int) int64 {
 
 // Join creates an INNER JOIN clause
 // Returns a join that can be used in FROM clause
-func Join(leftTable, rightTable postgres.Table, condition postgres.BoolExpression) postgres.Table {
+func Join(leftTable, rightTable postgres.ReadableTable, condition postgres.BoolExpression) postgres.ReadableTable {
 	return leftTable.INNER_JOIN(rightTable, condition)
 }
 
 // LeftJoin creates a LEFT JOIN clause
-func LeftJoin(leftTable, rightTable postgres.Table, condition postgres.BoolExpression) postgres.Table {
+func LeftJoin(leftTable, rightTable postgres.ReadableTable, condition postgres.BoolExpression) postgres.ReadableTable {
 	return leftTable.LEFT_JOIN(rightTable, condition)
 }
 
 // RightJoin creates a RIGHT JOIN clause
-func RightJoin(leftTable, rightTable postgres.Table, condition postgres.BoolExpression) postgres.Table {
+func RightJoin(leftTable, rightTable postgres.ReadableTable, condition postgres.BoolExpression) postgres.ReadableTable {
 	return leftTable.RIGHT_JOIN(rightTable, condition)
 }
 
 // FullJoin creates a FULL OUTER JOIN clause
-func FullJoin(leftTable, rightTable postgres.Table, condition postgres.BoolExpression) postgres.Table {
+func FullJoin(leftTable, rightTable postgres.ReadableTable, condition postgres.BoolExpression) postgres.ReadableTable {
 	return leftTable.FULL_JOIN(rightTable, condition)
 }
 
@@ -174,13 +196,12 @@ func Count(column postgres.Column) postgres.IntegerExpression {
 }
 
 // CountStar creates a COUNT(*) expression
-// Note: Uses COUNT(1) as Star may not be available in all contexts
 func CountStar() postgres.IntegerExpression {
-	return postgres.COUNT(postgres.Int(1))
+	return postgres.COUNT(postgres.STAR)
 }
 
 // Sum creates a SUM expression
-func Sum(column postgres.Column) postgres.NumericExpression {
+func Sum(column postgres.Column) postgres.Expression {
 	return postgres.SUM(column)
 }
 
@@ -206,20 +227,14 @@ func Distinct(column postgres.Column) postgres.Expression {
 
 // Window functions
 
-// RowNumber creates a ROW_NUMBER() window function
-func RowNumber() postgres.IntegerExpression {
-	return postgres.ROW_NUMBER()
-}
+// RowNumber creates a ROW_NUMBER() window function. Call OVER on the result.
+var RowNumber = postgres.ROW_NUMBER
 
-// Rank creates a RANK() window function
-func Rank() postgres.IntegerExpression {
-	return postgres.RANK()
-}
+// Rank creates a RANK() window function. Call OVER on the result.
+var Rank = postgres.RANK
 
-// DenseRank creates a DENSE_RANK() window function
-func DenseRank() postgres.IntegerExpression {
-	return postgres.DENSE_RANK()
-}
+// DenseRank creates a DENSE_RANK() window function. Call OVER on the result.
+var DenseRank = postgres.DENSE_RANK
 
 // Subquery helpers
 
@@ -230,7 +245,7 @@ func Exists(stmt postgres.SelectStatement) postgres.BoolExpression {
 
 // NotExists creates a NOT EXISTS subquery
 func NotExists(stmt postgres.SelectStatement) postgres.BoolExpression {
-	return postgres.NOT_EXISTS(stmt)
+	return postgres.NOT(postgres.EXISTS(stmt))
 }
 
 // InSubquery creates an IN subquery condition

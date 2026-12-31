@@ -95,13 +95,3 @@ func exampleBatchProcessor() {
 	fmt.Println("All entities processed")
 }
 
-// Uncomment to run example:
-// func main() {
-// 	ctx := context.Background()
-// 	db := core.MustConnect(config)
-// 	repo := core.NewBaseRepository[Order, int64](db)
-// 	exampleBatchWriter(ctx, repo)
-// 	exampleOptimizedBatchSave(ctx, repo)
-// 	exampleBatchProcessor()
-// }
-

@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"text/template"
+
+	"github.com/satishbabariya/jetorm/core"
 )
 
 // CodeGenerator generates repository implementation code
@@ -24,16 +26,13 @@ func NewCodeGenerator(entityType reflect.Type) (*CodeGenerator, error) {
 	}
 
 	// Get table name from entity
-	tableName := toSnakeCase(entityType.Name())
-	if entityType.Kind() == reflect.Ptr {
-		tableName = toSnakeCase(entityType.Elem().Name())
-	}
-
-	// Build field to column mapping
-	fieldToColumn := make(map[string]string)
 	if entityType.Kind() == reflect.Ptr {
 		entityType = entityType.Elem()
 	}
+	tableName := core.GetTableName(reflect.New(entityType).Interface())
+
+	// Build field to column mapping
+	fieldToColumn := make(map[string]string)
 	for i := 0; i < entityType.NumField(); i++ {
 		field := entityType.Field(i)
 		dbTag := field.Tag.Get("db")

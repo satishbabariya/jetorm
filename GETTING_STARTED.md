@@ -4,7 +4,7 @@ This guide will help you get started with JetORM, a next-generation Go database 
 
 ## Prerequisites
 
-- Go 1.24 or higher
+- Go 1.25 or higher
 - PostgreSQL 12 or higher
 - Basic understanding of Go and SQL
 
@@ -34,6 +34,10 @@ type User struct {
     CreatedAt time.Time `db:"created_at" jet:"auto_now_add,not_null"`
     UpdatedAt time.Time `db:"updated_at" jet:"auto_now,not_null"`
 }
+
+// TableName returns the table for User. Without it the table would be "user",
+// which is a reserved word in PostgreSQL.
+func (User) TableName() string { return "users" }
 ```
 
 ### Available Struct Tags

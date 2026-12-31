@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The `jet` package and all examples compile again
+- `jet` queries map rows to entities by `db` tag, count queries work, and `JetQueryExecutor.Transaction` runs in a real transaction
+- Entities with `db:"-"` fields can be saved and read
+- `core.NewBaseRepository` uses an entity's `TableName` method if it has one
+
+### Changed
+
+- Requires Go 1.25; updated pgx to v5.14.1 and Jet to v2.16.1
+
+
 ### Added (Phase 1 - Foundation) ✅
 
 - Core abstractions and interfaces

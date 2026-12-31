@@ -22,6 +22,10 @@ type User struct {
 	UpdatedAt time.Time `db:"updated_at" jet:"auto_now,not_null"`
 }
 
+// TableName returns the table for User. Without it the table would be "user",
+// which is a reserved word in PostgreSQL.
+func (User) TableName() string { return "users" }
+
 func main() {
 	// Configure database connection
 	config := core.Config{

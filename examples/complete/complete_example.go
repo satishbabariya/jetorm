@@ -12,7 +12,7 @@ import (
 
 // User entity with comprehensive features
 type User struct {
-	ID        int64     `db:"id" jet:"primary_key,auto_increment" validate:"required"`
+	ID        int64     `db:"id" jet:"primary_key,auto_increment"`
 	Email     string    `db:"email" jet:"unique,not_null" validate:"required,email"`
 	Username  string    `db:"username" jet:"unique,not_null" validate:"required,min:3"`
 	Age       int       `db:"age" validate:"min:18"`
@@ -20,6 +20,10 @@ type User struct {
 	CreatedAt time.Time `db:"created_at" jet:"auto_now_add"`
 	UpdatedAt time.Time `db:"updated_at" jet:"auto_now"`
 }
+
+// TableName returns the table for User. Without it the table would be "user",
+// which is a reserved word in PostgreSQL.
+func (User) TableName() string { return "users" }
 
 func exampleCompleteWorkflow() {
 	fmt.Println("Complete JetORM Example")

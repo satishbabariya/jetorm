@@ -1,7 +1,6 @@
 package jet
 
 import (
-	"context"
 	"testing"
 
 	"github.com/go-jet/jet/v2/postgres"
@@ -10,14 +9,7 @@ import (
 
 // TestJetRepository tests Jet SQL repository integration
 func TestJetRepository(t *testing.T) {
-	// Note: These tests require actual database connection
-	// They are placeholder tests for now
-
-	t.Run("NewJetRepository", func(t *testing.T) {
-		// This would require actual repo, db, and table
-		// For now, just test that the function exists
-		assert.NotNil(t, NewJetRepository)
-	})
+	// Tests that run queries are in postgres_test.go.
 
 	t.Run("NewQueryBuilder", func(t *testing.T) {
 		// Create a mock table
@@ -36,7 +28,7 @@ func TestJetRepository(t *testing.T) {
 
 	t.Run("QueryBuilder_Select", func(t *testing.T) {
 		table := postgres.NewTable("public", "users", "")
-		col := postgres.NewStringColumn("email")
+		col := postgres.StringColumn("email")
 		qb := NewQueryBuilder(table)
 		stmt := qb.Select(col)
 		assert.NotNil(t, stmt)
@@ -66,7 +58,7 @@ func TestJetRepository(t *testing.T) {
 
 // TestHelpers tests helper functions
 func TestHelpers(t *testing.T) {
-	col := postgres.NewStringColumn("email")
+	col := postgres.StringColumn("email")
 
 	t.Run("Equal", func(t *testing.T) {
 		expr := Equal(col, "test@example.com")
@@ -143,7 +135,7 @@ func TestAdapters(t *testing.T) {
 
 	t.Run("ConditionBuilder_Add", func(t *testing.T) {
 		cb := NewConditionBuilder()
-		col := postgres.NewStringColumn("email")
+		col := postgres.StringColumn("email")
 		expr := Equal(col, "test@example.com")
 		cb.Add(expr)
 		assert.Len(t, cb.conditions, 1)
@@ -151,7 +143,7 @@ func TestAdapters(t *testing.T) {
 
 	t.Run("ConditionBuilder_And", func(t *testing.T) {
 		cb := NewConditionBuilder()
-		col := postgres.NewStringColumn("email")
+		col := postgres.StringColumn("email")
 		cb.Add(Equal(col, "test@example.com"))
 		cb.Add(NotEqual(col, "admin@example.com"))
 		result := cb.And()
@@ -165,18 +157,9 @@ func TestAdapters(t *testing.T) {
 	})
 }
 
-// TestJetQueryExecutor tests query executor
-func TestJetQueryExecutor(t *testing.T) {
-	t.Run("NewJetQueryExecutor", func(t *testing.T) {
-		// This would require actual db connection
-		// For now, just test that the function exists
-		assert.NotNil(t, NewJetQueryExecutor)
-	})
-}
-
 // BenchmarkHelpers benchmarks helper functions
 func BenchmarkHelpers(b *testing.B) {
-	col := postgres.NewStringColumn("email")
+	col := postgres.StringColumn("email")
 
 	b.Run("Equal", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
@@ -201,4 +184,3 @@ func BenchmarkHelpers(b *testing.B) {
 		}
 	})
 }
-

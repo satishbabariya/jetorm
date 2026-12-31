@@ -92,8 +92,3 @@ func exampleLazyLoading(ctx context.Context, userRepo core.Repository[User, int6
 	fmt.Printf("Profile loaded: %v\n", user.Profile)
 }
 
-// Uncomment to run example:
-// func main() {
-// 	exampleRelationships()
-// }
-

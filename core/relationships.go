@@ -17,6 +17,22 @@ const (
 	ManyToMany
 )
 
+// String returns the name used for the relationship in jet tags
+func (t RelationshipType) String() string {
+	switch t {
+	case OneToOne:
+		return "one_to_one"
+	case OneToMany:
+		return "one_to_many"
+	case ManyToOne:
+		return "many_to_one"
+	case ManyToMany:
+		return "many_to_many"
+	default:
+		return fmt.Sprintf("RelationshipType(%d)", int(t))
+	}
+}
+
 // Relationship represents a relationship between entities
 type Relationship struct {
 	Type         RelationshipType

@@ -89,6 +89,10 @@ type User struct {
     CreatedAt time.Time `db:"created_at" jet:"auto_now_add"`
     UpdatedAt time.Time `db:"updated_at" jet:"auto_now"`
 }
+
+// TableName returns the table for User. Without it the table would be "user",
+// which is a reserved word in PostgreSQL.
+func (User) TableName() string { return "users" }
 ```
 
 ### 2. Connect to Database

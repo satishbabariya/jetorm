@@ -5,6 +5,8 @@ import (
 	"go/types"
 	"reflect"
 	"strings"
+
+	"github.com/satishbabariya/jetorm/core"
 )
 
 // TypeLoader loads type information using go/types
@@ -73,7 +75,7 @@ func (rtl *ReflectTypeLoader) LoadEntityTypeFromReflect(entityType reflect.Type)
 		Name:      entityType.Name(),
 		Package:   entityType.PkgPath(),
 		Fields:    make([]FieldInfo, 0),
-		TableName: toSnakeCase(entityType.Name()),
+		TableName: core.GetTableName(reflect.New(entityType).Interface()),
 	}
 
 	for i := 0; i < entityType.NumField(); i++ {

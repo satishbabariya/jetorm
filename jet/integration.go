@@ -2,6 +2,7 @@ package jet
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
 	"github.com/go-jet/jet/v2/postgres"
@@ -29,95 +30,31 @@ func NewJetRepository[T any, ID comparable](
 	}
 }
 
-// FindByID finds an entity by ID using Jet SQL
-// table must be a generated Jet SQL table with AllColumns field
+// FindByID finds an entity by ID using Jet SQL. It returns core.ErrNotFound if
+// there is no such row.
 func (jr *JetRepository[T, ID]) FindByID(ctx context.Context, table postgres.Table, idColumn postgres.Column, id ID) (*T, error) {
-	var entity T
-
-	// Build Jet SQL query
-	var idValue postgres.Expression
-	switch v := any(id).(type) {
-	case int64:
-		idValue = postgres.Int64(v)
-	case int:
-		idValue = postgres.Int(int64(v))
-	case string:
-		idValue = postgres.String(v)
-	default:
-		return nil, fmt.Errorf("unsupported ID type: %T", id)
-	}
-
-	// Use reflection or type assertion to get AllColumns
-	// For generated tables, AllColumns is a field
-	stmt := postgres.SELECT(table).
-		FROM(table).
-		WHERE(idColumn.EQ(idValue))
-
-	err := stmt.QueryContext(ctx, jr.db, &entity)
-	if err != nil {
-		return nil, fmt.Errorf("jet query failed: %w", err)
-	}
-
-	return &entity, nil
+	return queryOne[T](ctx, jr.db, selectFrom(table, nil).WHERE(Equal(idColumn, id)))
 }
 
 // FindAll finds all entities using Jet SQL
 func (jr *JetRepository[T, ID]) FindAll(ctx context.Context, table postgres.Table) ([]*T, error) {
-	var entities []*T
-
-	stmt := postgres.SELECT(table).
-		FROM(table)
-
-	err := stmt.QueryContext(ctx, jr.db, &entities)
-	if err != nil {
-		return nil, fmt.Errorf("jet query failed: %w", err)
-	}
-
-	return entities, nil
+	return queryAll[T](ctx, jr.db, selectFrom(table, nil))
 }
 
 // FindWithJetQuery finds entities using a Jet SQL query
 func (jr *JetRepository[T, ID]) FindWithJetQuery(ctx context.Context, stmt postgres.SelectStatement) ([]*T, error) {
-	var entities []*T
-
-	err := stmt.QueryContext(ctx, jr.db, &entities)
-	if err != nil {
-		return nil, fmt.Errorf("jet query failed: %w", err)
-	}
-
-	return entities, nil
+	return queryAll[T](ctx, jr.db, stmt)
 }
 
-// FindOneWithJetQuery finds one entity using a Jet SQL query
+// FindOneWithJetQuery finds one entity using a Jet SQL query. It returns
+// core.ErrNotFound if the query has no rows.
 func (jr *JetRepository[T, ID]) FindOneWithJetQuery(ctx context.Context, stmt postgres.SelectStatement) (*T, error) {
-	var entity T
-
-	err := stmt.QueryContext(ctx, jr.db, &entity)
-	if err != nil {
-		return nil, fmt.Errorf("jet query failed: %w", err)
-	}
-	return &entity, nil
+	return queryOne[T](ctx, jr.db, stmt)
 }
 
 // CountWithJetQuery counts entities using a Jet SQL query
 func (jr *JetRepository[T, ID]) CountWithJetQuery(ctx context.Context, table postgres.Table, where postgres.BoolExpression) (int64, error) {
-	var count int64
-
-	// Use COUNT(*) - Star is typically available in generated code
-	// For now, use a column from the table or COUNT(1)
-	countStmt := postgres.SELECT(postgres.COUNT(postgres.Int(1))).
-		FROM(table)
-
-	if where != nil {
-		countStmt = countStmt.WHERE(where)
-	}
-
-	err := countStmt.QueryContext(ctx, jr.db, &count)
-	if err != nil {
-		return 0, fmt.Errorf("jet count query failed: %w", err)
-	}
-
-	return count, nil
+	return count(ctx, jr.db, table, where)
 }
 
 // ExecuteJetQuery executes a Jet SQL statement
@@ -140,31 +77,30 @@ func NewQueryBuilder(table postgres.Table) *QueryBuilder {
 }
 
 // Select creates a SELECT statement
-// columns should be projections (columns or expressions)
+// columns should be projections (columns or expressions). With no columns it
+// selects all of them.
 func (qb *QueryBuilder) Select(columns ...postgres.Projection) postgres.SelectStatement {
-	return postgres.SELECT(columns...).FROM(qb.table)
+	return selectFrom(qb.table, columns)
 }
 
-// SelectAll creates a SELECT * statement
-// Note: table must have AllColumns field (generated tables have this)
+// SelectAll creates a SELECT statement for all the table's columns
 func (qb *QueryBuilder) SelectAll() postgres.SelectStatement {
-	// For generated tables, use the table directly as it implements Projection
-	return postgres.SELECT(qb.table).FROM(qb.table)
+	return selectFrom(qb.table, nil)
 }
 
-// Insert creates an INSERT statement
-func (qb *QueryBuilder) Insert() postgres.InsertStatement {
-	return postgres.INSERT(qb.table)
+// Insert creates an INSERT statement for the given columns
+func (qb *QueryBuilder) Insert(columns ...postgres.Column) postgres.InsertStatement {
+	return qb.table.INSERT(postgres.ColumnList(columns))
 }
 
-// Update creates an UPDATE statement
-func (qb *QueryBuilder) Update() postgres.UpdateStatement {
-	return postgres.UPDATE(qb.table)
+// Update creates an UPDATE statement for the given columns
+func (qb *QueryBuilder) Update(columns ...postgres.Column) postgres.UpdateStatement {
+	return qb.table.UPDATE(postgres.ColumnList(columns))
 }
 
 // Delete creates a DELETE statement
 func (qb *QueryBuilder) Delete() postgres.DeleteStatement {
-	return postgres.DELETE(qb.table)
+	return qb.table.DELETE()
 }
 
 // SpecificationToJet converts a core.Specification to Jet SQL WHERE clause
@@ -217,22 +153,31 @@ func (jqe *JetQueryExecutor) QueryOne(ctx context.Context, stmt postgres.SelectS
 
 // Count executes a COUNT query
 func (jqe *JetQueryExecutor) Count(ctx context.Context, table postgres.Table, where postgres.BoolExpression) (int64, error) {
-	countStmt := postgres.SELECT(postgres.COUNT(postgres.Int(1))).
-		FROM(table)
-
-	if where != nil {
-		countStmt = countStmt.WHERE(where)
-	}
-
-	var count int64
-	err := countStmt.QueryContext(ctx, jqe.db, &count)
-	return count, err
+	return count(ctx, jqe.db, table, where)
 }
 
-// Transaction executes statements in a transaction
-// Note: This is a simplified version. For full transaction support, use Jet SQL's transaction API
+// Transaction runs fn in a database transaction. It commits if fn returns nil,
+// and rolls back if fn returns an error or panics. If the executor already uses
+// a *sql.Tx, fn joins that transaction and the caller commits it.
 func (jqe *JetQueryExecutor) Transaction(ctx context.Context, fn func(*JetQueryExecutor) error) error {
-	// This would integrate with core transaction system
-	// Simplified version
-	return fn(jqe)
+	if _, ok := jqe.db.(*sql.Tx); ok {
+		return fn(jqe)
+	}
+
+	beginner, ok := jqe.db.(interface {
+		BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
+	})
+	if !ok {
+		return fmt.Errorf("jet: %T does not support transactions", jqe.db)
+	}
+	tx, err := beginner.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer tx.Rollback() // no effect after Commit
+
+	if err := fn(NewJetQueryExecutor(tx)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

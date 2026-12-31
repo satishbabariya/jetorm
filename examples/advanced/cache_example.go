@@ -57,11 +57,3 @@ func exampleCaching(ctx context.Context, productRepo core.Repository[Product, in
 	fmt.Println("Cache invalidated after save")
 }
 
-// Uncomment to run example:
-// func main() {
-// 	ctx := context.Background()
-// 	db := core.MustConnect(config)
-// 	repo := core.NewBaseRepository[Product, int64](db)
-// 	exampleCaching(ctx, repo)
-// }
-

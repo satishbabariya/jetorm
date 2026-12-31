@@ -5,7 +5,7 @@ This example demonstrates the basic usage of JetORM with CRUD operations.
 ## Prerequisites
 
 1. PostgreSQL installed and running
-2. Go 1.24+ installed
+2. Go 1.25+ installed
 
 ## Setup
 

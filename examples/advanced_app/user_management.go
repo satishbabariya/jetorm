@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/satishbabariya/jetorm/core"
-	"github.com/satishbabariya/jetorm/hooks"
 )
 
 // Comprehensive user management system example
