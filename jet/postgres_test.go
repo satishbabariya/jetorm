@@ -259,3 +259,63 @@ func TestPostgresWritesAndTransaction(t *testing.T) {
 	require.NoError(t, exec.Execute(ctx, qb.Delete().WHERE(Equal(users.ID, 4))))
 	assert.Equal(t, int64(3), countAll())
 }
+
+func TestPostgresPartlyTaggedEntity(t *testing.T) {
+	type Profile struct {
+		ID     int64
+		UserID int64
+		Bio    string `db:"bio"`
+	}
+	db := openTestDB(t)
+	id := postgres.IntegerColumn("id")
+	profiles := postgres.NewTable("", "profiles", "", id)
+
+	got, err := NewJetRepository[Profile, int64](nil, db).FindByID(context.Background(), profiles, id, 10)
+	require.NoError(t, err)
+	assert.Equal(t, &Profile{ID: 10, UserID: 1, Bio: "hello"}, got)
+}
+
+func TestPostgresNestedResultUsesJetMapper(t *testing.T) {
+	type Profiles struct {
+		ID int64 `sql:"primary_key"`
+	}
+	type Users struct {
+		ID       int64 `sql:"primary_key" db:"id"`
+		Profiles []Profiles
+	}
+	db := openTestDB(t)
+	_, err := db.Exec(`INSERT INTO profiles VALUES (11, 1, 'again')`)
+	require.NoError(t, err)
+	users := newUsersTable()
+	profileID, userID := postgres.IntegerColumn("id"), postgres.IntegerColumn("user_id")
+	profiles := postgres.NewTable("", "profiles", "", profileID, userID)
+
+	got, err := NewJetRepository[Users, int64](nil, db).FindWithJetQuery(context.Background(),
+		postgres.SELECT(users.ID, profileID).
+			FROM(users.INNER_JOIN(profiles, users.ID.EQ(userID))).
+			ORDER_BY(profileID.ASC()))
+	require.NoError(t, err)
+	assert.Equal(t, []*Users{{ID: 1, Profiles: []Profiles{{ID: 10}, {ID: 11}}}}, got)
+}
+
+func TestPostgresJSONSelect(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	users := newUsersTable()
+	repo := NewJetRepository[User, int64](nil, db)
+
+	got, err := repo.FindWithJetQuery(ctx, postgres.SELECT_JSON_ARR(users.ID, users.Email).
+		FROM(users).WHERE(LessThan(users.ID, 3)))
+	require.NoError(t, err)
+	assert.Equal(t, []int64{1, 2}, userIDs(got))
+
+	got, err = repo.FindWithJetQuery(ctx, postgres.SELECT_JSON_ARR(users.ID).
+		FROM(users).WHERE(Equal(users.ID, 99)))
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	one, err := repo.FindOneWithJetQuery(ctx, postgres.SELECT_JSON_OBJ(users.ID, users.Email).
+		FROM(users).WHERE(Equal(users.ID, 2)))
+	require.NoError(t, err)
+	assert.Equal(t, "bob@example.com", one.Email)
+}
